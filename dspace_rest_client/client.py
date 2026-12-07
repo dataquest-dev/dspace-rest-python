@@ -19,7 +19,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import os
-from typing import Any, Optional
+from typing import Any, Optional, Tuple, Union
 from urllib.parse import urlparse
 from uuid import UUID
 
@@ -139,7 +139,7 @@ class DSpaceClient:
                  password: str = PASSWORD, solr_endpoint: str = SOLR_ENDPOINT,
                  solr_auth=SOLR_AUTH, fake_user_agent: bool = False,
                  proxies: Any = _PROXY_DICT_DEFAULT,
-                 timeout: Optional[int] = None) -> None:
+                 timeout: Optional[Union[float, Tuple[float, float]]] = None) -> None:
         """
         Accept optional API endpoint, username, password arguments using the OS environment variables as defaults
         :param api_endpoint:    base path to DSpace REST API, eg. http://localhost:8080/server/api
@@ -513,8 +513,8 @@ class DSpaceClient:
         return r
 
     # PAGINATION
-    def search_objects(self, query=None, scope=None, filters=None, page: int = 0,
-                       size: int = 20, sort=None, dso_type=None, details=None) -> list:
+    def search_objects(self, query=None, scope=None, filters=None, page: Optional[int] = 0,
+                       size: Optional[int] = 20, sort=None, dso_type=None, details=None) -> list:
         """
         Do a basic search with optional query, filters and dsoType params.
         @param query:   query string
@@ -825,7 +825,7 @@ class DSpaceClient:
             return None
 
     # PAGINATION
-    def get_bundles(self, parent=None, uuid=None, page: int = 0, size: int = 20,
+    def get_bundles(self, parent=None, uuid=None, page: Optional[int] = 0, size: Optional[int] = 20,
                     sort=None) -> list:
         """
         Get bundles for an item
@@ -900,7 +900,7 @@ class DSpaceClient:
         return Bundle(api_resource=parse_json(r))
 
     # PAGINATION
-    def get_bitstreams(self, uuid=None, bundle=None, page: int = 0, size: int = 20,
+    def get_bitstreams(self, uuid=None, bundle=None, page: Optional[int] = 0, size: Optional[int] = 20,
                        sort=None) -> list:
         """
         Get a specific bitstream UUID, or all bitstreams for a specific bundle
@@ -1017,7 +1017,7 @@ class DSpaceClient:
         return None
 
     # PAGINATION
-    def get_communities(self, uuid: Optional[str] = None, page: int = 0, size: int = 20,
+    def get_communities(self, uuid: Optional[str] = None, page: Optional[int] = 0, size: Optional[int] = 20,
                         sort=None, top: bool = False) -> Optional[list]:
         """
         Get communities - either all, for single UUID, or all top-level (ie no sub-communities)
@@ -1077,8 +1077,8 @@ class DSpaceClient:
             params = {'parent': parent}
         return Community(api_resource=parse_json(self.create_dso(url, params, data)))
 
-    def get_collections(self, uuid: Optional[str] = None, community=None, page: int = 0,
-                        size: int = 20, sort=None) -> Optional[list]:
+    def get_collections(self, uuid: Optional[str] = None, community=None, page: Optional[int] = 0,
+                        size: Optional[int] = 20, sort=None) -> Optional[list]:
         """
         Get collections - all, or single UUID, or for a specific community
         @param uuid:        UUID string. If present, just a single collection is returned (overrides community arg)
@@ -1181,7 +1181,7 @@ class DSpaceClient:
             _logger.error(f'Invalid item handle: {handle}')
             return None
 
-    def get_items(self, page: int = 0, size: int = 20) -> list:
+    def get_items(self, page: Optional[int] = 0, size: Optional[int] = 20) -> list:
         """
         Get all archived items for a logged-in administrator. Admin only! Usually you will want to
         use search or browse methods instead of this method
@@ -1253,7 +1253,7 @@ class DSpaceClient:
         return self.update_dso(item, params=None)
 
     def add_metadata(self, dso, field, value, language=None, authority=None,
-                     confidence: int = -1, place: str = ''):
+                     confidence: int = -1, place: Union[int, str] = ''):
         """
         Add metadata to a DSO using the api_patch method (PUT, with path and operation and value)
         :param dso:
@@ -1309,7 +1309,7 @@ class DSpaceClient:
         r = self.api_patch(url=url, operation=self.PatchOperation.REMOVE, path=path, value=None)
         return dso_type(api_resource=parse_json(r))
 
-    def create_user(self, user, token=None) -> User:
+    def create_user(self, user, token=None) -> Optional[User]:
         """
         Create a user
         @param user:    python User object or Python dict containing all the data and links expected by the REST API
@@ -1325,7 +1325,10 @@ class DSpaceClient:
         params = None
         if token is not None:
             params = {'token': token}
-        return User(api_resource=parse_json(self.create_dso(url, params=params, data=data)))
+        created = parse_json(self.create_dso(url, params=params, data=data))
+        if not created or not created.get('uuid'):
+            return None
+        return User(api_resource=created)
 
     def delete_user(self, user):
         if not isinstance(user, User):
@@ -1334,7 +1337,7 @@ class DSpaceClient:
         return self.delete_dso(user)
 
     # PAGINATION
-    def get_users(self, page: int = 0, size: int = 20, sort=None) -> list:
+    def get_users(self, page: Optional[int] = 0, size: Optional[int] = 20, sort=None) -> list:
         url = f'{self.API_ENDPOINT}/eperson/epersons'
         users = []
         params = {}
@@ -1352,7 +1355,7 @@ class DSpaceClient:
                     users.append(User(user_resource))
         return users
 
-    def create_group(self, group) -> Group:
+    def create_group(self, group) -> Optional[Group]:
         """
         Create a group
         @param group:    python Group object or Python dict containing all the data and links expected by the REST API
@@ -1364,7 +1367,10 @@ class DSpaceClient:
             data = group.as_dict()
             # TODO: Validation. Note, at least here I will just allow a dict instead of the pointless cast<->cast
             # that you see for other DSO types - still figuring out the best way
-        return Group(api_resource=parse_json(self.create_dso(url, params=None, data=data)))
+        created = parse_json(self.create_dso(url, params=None, data=data))
+        if not created or not created.get('uuid'):
+            return None
+        return Group(api_resource=created)
 
     def create_submit_group(self, collection) -> Optional[Group]:
         """
@@ -1457,8 +1463,8 @@ class DSpaceClient:
             'fl': ','.join(fields)
         })
 
-    def get_items_from_collection(self, collection_id, page: int = 0,
-                                  size: int = 1000) -> list:
+    def get_items_from_collection(self, collection_id, page: Optional[int] = 0,
+                                  size: Optional[int] = 1000) -> list:
         """
         Get all items
         @return:        list of Item objects
@@ -1597,6 +1603,10 @@ class DSpaceClient:
         try:
             response = self.api_get(url, params=params)
             user_data = parse_json(response)
+            # an unknown email is a 204 with no body, an error a body without a
+            # uuid: neither is a user (User(None) would be a truthy empty model)
+            if not user_data or not user_data.get('uuid'):
+                return None
             return User(user_data)
         except Exception as e:
             _logger.error(f"Error retrieving user by email {email}: {e}")

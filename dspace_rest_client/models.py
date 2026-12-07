@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from typing import Any, Dict, Optional
 
 _logger = logging.getLogger("dspace.models")
 # library: records are dropped unless the application configures logging
@@ -31,7 +31,7 @@ class HALResource:
     links = {}
     type = None
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor
         @param api_resource: optional API resource (JSON) from a GET response or successful POST can populate instance
@@ -52,13 +52,13 @@ class HALResource:
 
 class AddressableHALResource(HALResource):
     id = None
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         super().__init__(api_resource)
         if api_resource is not None:
             if 'id' in api_resource:
                 self.id = api_resource['id']
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         return {'id': self.id}
 
 class ExternalDataObject(HALResource):
@@ -71,7 +71,7 @@ class ExternalDataObject(HALResource):
     externalSource = None
     metadata = {}
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor
         @param api_resource: optional API resource (JSON) from a GET response or successful POST can populate instance
@@ -121,8 +121,8 @@ class DSpaceObject(HALResource):
 
     def __init__(
         self,
-        api_resource: dict[str, Any] | None = None,
-        dso: DSpaceObject | None = None,
+        api_resource: Optional[Dict[str, Any]] = None,
+        dso: Optional[DSpaceObject] = None,
     ) -> None:
         """
         Default constructor
@@ -165,7 +165,7 @@ class DSpaceObject(HALResource):
         authority=None,
         confidence: int = -1,
         place=None,
-    ) -> DSpaceObject | None:
+    ) -> Optional[DSpaceObject]:
         """
         Add metadata to a DSO. This is performed on the local object only, it is not an API operation (see patch)
         This is useful when constructing new objects for ingest.
@@ -199,7 +199,7 @@ class DSpaceObject(HALResource):
         # Return this as an easy way for caller to inspect or use
         return self
 
-    def clear_metadata(self, field: str | None = None, value=None) -> None:
+    def clear_metadata(self, field: Optional[str] = None, value=None) -> None:
         if field is None:
             self.metadata = {}
         elif field in self.metadata:
@@ -212,7 +212,7 @@ class DSpaceObject(HALResource):
                         updated.append(v)
                 self.metadata[field] = updated
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return custom dict of this DSpaceObject with specific attributes included (no _links, etc.)
         @return: dict of this DSpaceObject for API use
@@ -252,8 +252,8 @@ class Item(SimpleDSpaceObject):
 
     def __init__(
         self,
-        api_resource: dict[str, Any] | None = None,
-        dso: DSpaceObject | None = None,
+        api_resource: Optional[Dict[str, Any]] = None,
+        dso: Optional[DSpaceObject] = None,
     ) -> None:
         """
         Default constructor. Call DSpaceObject init then set item-specific attributes
@@ -282,7 +282,7 @@ class Item(SimpleDSpaceObject):
             values = self.metadata[field]
         return values
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return a dict representation of this Item, based on super with item-specific attributes added
         @return: dict of Item for API use
@@ -306,7 +306,7 @@ class Community(SimpleDSpaceObject):
     """
     type = 'community'
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set item-specific attributes
         @param api_resource: API result object to use as initial data
@@ -314,7 +314,7 @@ class Community(SimpleDSpaceObject):
         super().__init__(api_resource)
         self.type = 'community'
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return a dict representation of this Community, based on super with community-specific attributes added
         @return: dict of Item for API use
@@ -331,7 +331,7 @@ class Collection(SimpleDSpaceObject):
     """
     type = 'collection'
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set collection-specific attributes
         @param api_resource: API result object to use as initial data
@@ -339,7 +339,7 @@ class Collection(SimpleDSpaceObject):
         super().__init__(api_resource)
         self.type = 'collection'
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return a dict representation of this Collection, based on super with collection-specific attributes added
         @return: dict of Item for API use
@@ -355,7 +355,7 @@ class Bundle(DSpaceObject):
     """
     type = 'bundle'
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set bundle-specific attributes
         @param api_resource: API result object to use as initial data
@@ -363,7 +363,7 @@ class Bundle(DSpaceObject):
         super().__init__(api_resource)
         self.type = 'bundle'
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return a dict representation of this Bundle, based on super with bundle-specific attributes added
         @return: dict of Bundle for API use
@@ -387,7 +387,7 @@ class Bitstream(DSpaceObject):
     }
     sequenceId = None
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set bitstream-specific attributes
         @param api_resource: API result object to use as initial data
@@ -406,7 +406,7 @@ class Bitstream(DSpaceObject):
         if 'sequenceId' in api_resource:
             self.sequenceId = api_resource['sequenceId']
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return a dict representation of this Bitstream, based on super with bitstream-specific attributes added
         @return: dict of Bitstream for API use
@@ -425,7 +425,7 @@ class Group(DSpaceObject):
     name = None
     permanent = False
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set group-specific attributes
         @param api_resource: API result object to use as initial data
@@ -438,7 +438,7 @@ class Group(DSpaceObject):
         if 'permanent' in api_resource:
             self.permanent = api_resource['permanent']
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return a dict representation of this Group, based on super with group-specific attributes added
         @return: dict of Group for API use
@@ -461,7 +461,7 @@ class User(SimpleDSpaceObject):
     requireCertificate = False
     selfRegistered = False
 
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set user-specific attributes
         @param api_resource: API result object to use as initial data
@@ -484,7 +484,7 @@ class User(SimpleDSpaceObject):
         if 'selfRegistered' in api_resource:
             self.selfRegistered = api_resource['selfRegistered']
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         """
         Return a dict representation of this User, based on super with user-specific attributes added
         @return: dict of User for API use
@@ -501,7 +501,7 @@ class InProgressSubmission(AddressableHALResource):
     sections = {}
     type = None
 
-    def __init__(self, api_resource: dict[str, Any]) -> None:
+    def __init__(self, api_resource: Dict[str, Any]) -> None:
         super().__init__(api_resource)
         if 'lastModified' in api_resource:
             self.lastModified = api_resource['lastModified']
@@ -512,7 +512,7 @@ class InProgressSubmission(AddressableHALResource):
         if 'type' in api_resource:
             self.type = api_resource['type']
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         parent_dict = super().as_dict()
         submission_dict = {
             'lastModified': self.lastModified,
@@ -531,7 +531,7 @@ class EntityType(AddressableHALResource):
     used in entities and relationships. For example, Publication, Person, Project and Journal
     are all common entity types used in DSpace 7+
     """
-    def __init__(self, api_resource: dict[str, Any]) -> None:
+    def __init__(self, api_resource: Dict[str, Any]) -> None:
         super().__init__(api_resource)
         if 'label' in api_resource:
             self.label = api_resource['label']
@@ -542,14 +542,14 @@ class RelationshipType(AddressableHALResource):
     """
     TODO: RelationshipType
     """
-    def __init__(self, api_resource: dict[str, Any]) -> None:
+    def __init__(self, api_resource: Dict[str, Any]) -> None:
         super().__init__(api_resource)
 
 class License(AddressableHALResource):
     """
     Specific attributes and functions for licenses
     """
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         super().__init__(api_resource)
         api_resource = api_resource or {}
         self.type = 'clarinlicense'
@@ -563,7 +563,7 @@ class License(AddressableHALResource):
                                      api_resource.get('extendedClarinLicenseLabels', [])]
         self.bitstream = api_resource.get('bitstreams')
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> Dict[str, Any]:
         return {
             'name': self.name,
             'license_id': self.id,
@@ -578,7 +578,7 @@ class Label(AddressableHALResource):
     """
     Specific attributes and functions for licenses
     """
-    def __init__(self, api_resource: dict[str, Any] | None = None) -> None:
+    def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set label-specific attributes
         @param api_resource: API result object to use as initial data
@@ -591,7 +591,7 @@ class Label(AddressableHALResource):
         self.icon = api_resource.get('icon')
         self.extended = api_resource.get('extended', False)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> Dict[str, Any]:
         return {
             'label_id': self.id,
             'label': self.label,
@@ -605,7 +605,7 @@ class ResourcePolicy(AddressableHALResource):
     """
         DQ specific. Extends Addressable HAL Resource to model a resource policy.
     """
-    def __init__(self, api_resource: dict[str, Any]) -> None:
+    def __init__(self, api_resource: Dict[str, Any]) -> None:
         super().__init__(api_resource)
         api_resource = api_resource or {}
         self.name = api_resource.get('name')
@@ -630,7 +630,7 @@ class ResourcePolicy(AddressableHALResource):
                 _logger.warning(
                     f'Resource policy [{self.id}] has neither a group nor an eperson')
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> Dict[str, Any]:
         return {
             'id': self.id,
             'name': self.name,
