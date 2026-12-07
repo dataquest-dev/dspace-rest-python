@@ -11,6 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -35,11 +36,41 @@ jobs:
           pip install .
           pip install -r requirements-test.txt
 
+      - name: Import the installed package
+        # the tests import the source tree; this proves the built wheel itself
+        # carries the client (run outside the checkout, isolated mode)
+        working-directory: ${{ runner.temp }}
+        run: python -I -c "import dspace_rest_client.client"
+
       - name: Run tests
         run: python -m pytest tests/ -v
 
+  test-py38:
+    # pyproject declares >=3.8; setup-python has no 3.8 on ubuntu-latest, so uv
+    # provides the interpreter
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+
+      - name: Install package + test deps on Python 3.8
+        run: |
+          uv venv --python 3.8 .venv
+          uv pip install --python .venv/bin/python . -r requirements-test.txt
+
+      - name: Import the installed package
+        working-directory: ${{ runner.temp }}
+        run: ${{ github.workspace }}/.venv/bin/python -I -c "import dspace_rest_client.client"
+
+      - name: Run tests
+        run: .venv/bin/python -m pytest tests/ -v
+
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
 
@@ -50,6 +81,14 @@ jobs:
 
       - name: Install pre-commit
         run: pip install pre-commit==4.2.0
+
+      # hook environments (ruff, pylint, mypy + requests/pysolr) are rebuilt
+      # from scratch without this; the key changes whenever a hook rev does
+      - name: Cache pre-commit hook environments
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
       - name: Ruff
         run: pre-commit run ruff --all-files

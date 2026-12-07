@@ -35,7 +35,15 @@ class TestConstructor(unittest.TestCase):
 
     def test_proxies_default_to_proxy_dict(self):
         with mock.patch.object(DSpaceClient, "PROXY_DICT", {"http": "http://px:1"}):
-            self.assertEqual(make_client().proxies, {"http": "http://px:1"})
+            a, b = make_client(), make_client()
+            self.assertEqual(a.proxies, {"http": "http://px:1"})
+            # each client gets its own copy: changing one must not reach the
+            # other client or the class default
+            self.assertIsNot(a.proxies, b.proxies)
+            self.assertIsNot(a.proxies, DSpaceClient.PROXY_DICT)
+            a.proxies["https"] = "http://other:2"
+            self.assertNotIn("https", b.proxies)
+            self.assertNotIn("https", DSpaceClient.PROXY_DICT)
 
     def test_explicit_proxies_none_is_kept(self):
         # None lets requests resolve proxies itself (env vars); it must not be
