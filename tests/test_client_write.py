@@ -270,6 +270,15 @@ class TestCreateBitstream(unittest.TestCase):
             upload_calls = [request for request in m.request_history
                             if request.url.split("?")[0] == upload_url]
             self.assertEqual(len(upload_calls), 2)
+            # the retry must follow a real login and carry its new bearer
+            # token - a retry that skipped authenticate() would pass the
+            # checks above
+            urls = [request.url.split("?")[0] for request in m.request_history]
+            self.assertIn(f"{API}/authn/login", urls)
+            self.assertLess(urls.index(f"{API}/authn/login"),
+                            len(urls) - 1 - urls[::-1].index(upload_url))
+            self.assertEqual(upload_calls[1].headers["Authorization"],
+                             "Bearer refreshed")
 
     def test_xsrf_token_from_upload_response_updates_session(self):
         # create_bitstream must refresh the CSRF token through the one shared

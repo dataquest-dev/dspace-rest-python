@@ -102,9 +102,8 @@ class TestMutableDefaults(unittest.TestCase):
         assigned per instance in __init__, mostly via _init_fields(). This test
         fails if anyone reintroduces a class-body default.
 
-        Note there is deliberately no class-level field-spec constant to exempt
-        here: the spec lives in the _init_fields() keyword arguments, so this
-        check can stay absolute rather than carrying an allowlist.
+        The one exception is the immutable `type` string (or None): callers
+        compare `dso.type == Item.type`, and a str cannot leak mutations.
         """
         for cls in vars(models_module).values():
             if not isinstance(cls, type) or cls.__module__ != models_module.__name__:
@@ -113,7 +112,8 @@ class TestMutableDefaults(unittest.TestCase):
                 name for name, value in vars(cls).items()
                 if not name.startswith("__")
                 and not isinstance(value, (property, classmethod, staticmethod))
-                and not callable(value))
+                and not callable(value)
+                and not (name == "type" and isinstance(value, (str, type(None)))))
             with self.subTest(model=cls.__name__):
                 self.assertEqual(declared, [], (
                     f"{cls.__name__} declares {declared} at class level; "

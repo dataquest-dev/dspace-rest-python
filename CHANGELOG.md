@@ -10,11 +10,12 @@ Date: Unreleased
 2. Added type hints and a non-blocking type check; Python 3.8+ remains supported.
 3. Hardened UUID validation across every UUID-taking method (`get_dso`, `get_item`,
    `get_resourcepolicy`, `create_resourcepolicy`, `get_owningCollection`): a `None`
-   or non-string argument is now logged and returns `None` instead of raising
-   `TypeError`.
+   or any argument that is neither a UUID string nor a `uuid.UUID` is now logged and
+   returns `None` instead of raising `TypeError`; no request is sent for it.
 4. A non-JSON `401`/`403` body no longer crashes the CSRF-refresh/retry path of
    `api_post`, `api_post_uri`, `api_put`, `api_put_uri`, `api_delete`, `api_patch`
-   and `create_bitstream`.
+   and `create_bitstream`. A `403` that carries a new `DSPACE-XSRF-TOKEN` header is
+   retried once with that token even when its body is not JSON.
 5. `get_communities` / `get_collections` raise a `RuntimeError` (HTTP status + url)
    on a failed or non-JSON response instead of a `TypeError`, and return `None` only
    for a single `uuid` that is not found (404). `get_bundle_by_name` returns `None`
@@ -29,10 +30,21 @@ Date: Unreleased
    `DSpaceObject(dso=...)` deep-copy metadata instead of aliasing it. Side effect:
    `id` on a `DSpaceObject` (and its subclasses) and `label` on an `EntityType`
    now default to `None` rather than raising `AttributeError` when the API
-   resource omits them.
+   resource omits them. `DSpaceObject(dso=...)` also keeps the source's `embedded`
+   resources and `resourcePolicies`.
+   **Breaking:** class-level mutable defaults are gone, so eg. `Item.metadata` or
+   `DSpaceObject.uuid` read on the *class* now raise `AttributeError` (instances are
+   unaffected). The class-level `type` constants stay (`Item.type == 'item'`,
+   `Collection.type == 'collection'`, ...), so `dso.type == Item.type` keeps working.
 8. `models.__all__` exports the full model surface re-exported by the package.
 9. Moved direct Solr support to the documented `solr` optional dependency group;
    `solr_query()` raises an actionable `RuntimeError` when the extra is missing.
+   If `pysolr` is installed but `pysolr.Solr(...)` fails, the client still builds
+   (warning logged, `solr` stays `None`).
+10. `last_err` is per thread, so a client shared by worker threads never reports
+    another thread's failed response.
+11. `create_dso` no longer raises on a `201` whose body is not a JSON object, and
+    `get_collections(uuid=..., community=...)` uses the uuid, as documented.
 
 ### 0.1.10
 

@@ -54,7 +54,8 @@ class HALResource:
     single object shared by every instance, so a mutable one (links, embedded,
     metadata, checkSum, sections) leaks mutations between them.
     """
-    type: Optional[str]
+    # class-level default kept for callers reading Model.type (immutable)
+    type: Optional[str] = None
     links: Dict[str, Any]
     embedded: Dict[str, Any]
 
@@ -173,6 +174,9 @@ class DSpaceObject(HALResource):
             # HAL links come across directly (as_dict() does not carry _links)
             api_resource = dso.as_dict()
             self.links = deepcopy(dso.links)
+            self.embedded = deepcopy(dso.embedded)
+            # resourcePolicies and other raw-resource properties read _from_d
+            self._from_d = deepcopy(dso._from_d)
         # lastModified and parent are local-only: as_dict() emits lastModified,
         # but no constructor has ever read either one back off an API resource.
         self.lastModified = None
@@ -276,6 +280,8 @@ class Item(SimpleDSpaceObject):
     discoverable: bool
     withdrawn: bool
 
+    type = 'item'
+
     def __init__(
         self,
         api_resource: Optional[Dict[str, Any]] = None,
@@ -336,6 +342,8 @@ class Community(SimpleDSpaceObject):
     Extends DSpaceObject to implement specific attributes and functions for communities
     """
 
+    type = 'community'
+
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set item-specific attributes
@@ -350,6 +358,8 @@ class Collection(SimpleDSpaceObject):
     Extends DSpaceObject to implement specific attributes and functions for collections
     """
 
+    type = 'collection'
+
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
         Default constructor. Call DSpaceObject init then set collection-specific attributes
@@ -363,6 +373,8 @@ class Bundle(DSpaceObject):
     """
     Extends DSpaceObject to implement specific attributes and functions for bundles
     """
+
+    type = 'bundle'
 
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
@@ -380,8 +392,10 @@ class Bitstream(DSpaceObject):
     # Bitstream has a few extra fields specific to file storage
     bundleName: Optional[str]
     sizeBytes: Optional[int]
-    checkSum: Dict[str, Any]
+    checkSum: Optional[Dict[str, Any]]
     sequenceId: Optional[int]
+
+    type = 'bitstream'
 
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
@@ -411,6 +425,8 @@ class Group(DSpaceObject):
     Extends DSpaceObject to implement specific attributes and methods for groups (aka. EPersonGroups)
     """
     permanent: bool
+
+    type = 'group'
 
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
@@ -442,6 +458,8 @@ class User(SimpleDSpaceObject):
     email: Optional[str]
     requireCertificate: bool
     selfRegistered: bool
+
+    type = 'user'
 
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """
@@ -527,6 +545,8 @@ class License(AddressableHALResource):
     extendedLicenseLabel: List[Label]
     bitstream: Any
 
+    type = 'clarinlicense'
+
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         super().__init__(api_resource)
         api_resource = api_resource or {}
@@ -558,6 +578,8 @@ class Label(AddressableHALResource):
     title: Optional[str]
     icon: Optional[str]
     extended: bool
+
+    type = 'clarinlicenselabel'
 
     def __init__(self, api_resource: Optional[Dict[str, Any]] = None) -> None:
         """

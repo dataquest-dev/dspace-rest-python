@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from json import dumps
 import logging
+import threading
 import os
 from typing import Any, Optional, Tuple, Union
 from urllib.parse import urlparse
@@ -87,12 +88,23 @@ def parse_json(response) -> Any:
 
 
 def _is_valid_uuid(value: object) -> bool:
-    """Return True if `value` is a well-formed UUID string, else False."""
+    """Return True if `value` is a uuid.UUID or a well-formed UUID string, else False."""
+    if isinstance(value, UUID):
+        return True
+    if not isinstance(value, str):
+        return False
     try:
-        UUID(str(value))
+        UUID(value)
         return True
     except ValueError:
         return False
+
+
+def _is_csrf_failure(response: requests.Response) -> bool:
+    """A 403 that a retry with a fresh XSRF token can fix: DSpace either says so in
+    a JSON message or sends the replacement token in the DSPACE-XSRF-TOKEN header."""
+    return ('DSPACE-XSRF-TOKEN' in response.headers
+            or _response_message_contains(response, 'CSRF token'))
 
 
 def _response_message_contains(response: requests.Response, text: str) -> bool:
@@ -174,15 +186,20 @@ class DSpaceClient:
         self.proxies = (dict(self.PROXY_DICT) if proxies is _PROXY_DICT_DEFAULT
                         else proxies)
         self.solr = None
-        self._last_err: requests.Response | None = None
+        self._tls = threading.local()
+        self._last_err = None
         self.timeout = timeout if timeout is not None else self.DEFAULT_TIMEOUT
         try:
             import pysolr
         except ImportError:
             pysolr = None
         if pysolr is not None:
-            self.solr = pysolr.Solr(
-                url=solr_endpoint, always_commit=True, timeout=300, auth=solr_auth)
+            try:
+                self.solr = pysolr.Solr(
+                    url=solr_endpoint, always_commit=True, timeout=300, auth=solr_auth)
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                # REST calls must keep working; only solr_query() needs Solr
+                _logger.warning(f'Solr client not initialised, solr_query() unavailable: {e}')
         # If fake_user_agent was specified, use this string that is known (as of 2023-12-03) to succeed with
         # requests to Cloudfront-protected API endpoints (tested on demo.dspace.org)
         # Otherwise, the user agent will be the more helpful and accurate default of 'DSpace Python REST Client'
@@ -199,7 +216,17 @@ class DSpaceClient:
             'Content-type': 'text/uri-list', 'User-Agent': self.USER_AGENT}
 
     @property
-    def last_err(self):
+    def _last_err(self) -> Optional[requests.Response]:
+        # per thread: a client shared by worker threads must not hand one
+        # thread's failed response to another thread's caller
+        return getattr(self._tls, 'last_err', None)
+
+    @_last_err.setter
+    def _last_err(self, value: Optional[requests.Response]) -> None:
+        self._tls.last_err = value
+
+    @property
+    def last_err(self) -> Optional[requests.Response]:
         return self._last_err
 
     def authenticate(self, retry: bool = False) -> bool:
@@ -317,7 +344,7 @@ class DSpaceClient:
             # If we had a CSRF failure, retry the request with the updated token
             # After speaking in #dev it seems that these do need occasional refreshes but I suspect
             # it's happening too often for me, so check for accidentally triggering it
-            if _response_message_contains(r, 'CSRF token'):
+            if _is_csrf_failure(r):
                 if retry:
                     _logger.warning(
                         f'Too many retries updating token: {r.status_code}: {r.text}')
@@ -362,7 +389,7 @@ class DSpaceClient:
             # If we had a CSRF failure, retry the request with the updated token
             # After speaking in #dev it seems that these do need occasional refreshes but I suspect
             # it's happening too often for me, so check for accidentally triggering it
-            if _response_message_contains(r, 'CSRF token'):
+            if _is_csrf_failure(r):
                 if retry:
                     _logger.warning(
                         f'Too many retries updating token: {r.status_code}: {r.text}')
@@ -395,7 +422,7 @@ class DSpaceClient:
             # it's happening too often for me, so check for accidentally triggering it
             _logger.debug(r.text)
             # Parse response
-            if _response_message_contains(r, 'CSRF token'):
+            if _is_csrf_failure(r):
                 if retry:
                     _logger.warning(
                         f'Too many retries updating token: {r.status_code}: {r.text}')
@@ -428,7 +455,7 @@ class DSpaceClient:
             # it's happening too often for me, so check for accidentally triggering it
             _logger.debug(r.text)
             # Parse response
-            if _response_message_contains(r, 'CSRF token'):
+            if _is_csrf_failure(r):
                 if retry:
                     _logger.warning(
                         f'Too many retries updating token: {r.status_code}: {r.text}')
@@ -459,7 +486,7 @@ class DSpaceClient:
             # it's happening too often for me, so check for accidentally triggering it
             _logger.debug(r.text)
             # Parse response
-            if _response_message_contains(r, 'CSRF token'):
+            if _is_csrf_failure(r):
                 if retry:
                     _logger.warning(
                         f'Too many retries updating token: {r.status_code}: {r.text}')
@@ -519,7 +546,7 @@ class DSpaceClient:
             # After speaking in #dev it seems that these do need occasional refreshes but I suspect
             # it's happening too often for me, so check for accidentally triggering it
             _logger.debug(r.text)
-            if _response_message_contains(r, 'CSRF token'):
+            if _is_csrf_failure(r):
                 if retry:
                     _logger.warning(
                         f'Too many retries updating token: {r.status_code}: {r.text}')
@@ -670,7 +697,8 @@ class DSpaceClient:
         status = getattr(self._last_err, 'status_code', None)
         if single and status == 404:
             return
-        raise RuntimeError(f'Failed to fetch {what}: HTTP {status} [{url}]')
+        reason = f'HTTP {status}' if status is not None else 'invalid or non-JSON response'
+        raise RuntimeError(f'Failed to fetch {what}: {reason} [{url}]')
 
     def get_resourcepolicy(self, uuid: str,
                            action: Optional[str] = 'READ') -> Optional[list]:
@@ -766,8 +794,12 @@ class DSpaceClient:
         if r.status_code == 201:
             # 201 Created - success!
             new_dso = parse_json(r)
-            _logger.info(
-                f'Object type[{new_dso["type"]}] uuid:[{new_dso["uuid"]}] created successfully!')
+            if isinstance(new_dso, dict):
+                _logger.info(
+                    f'Object type[{new_dso.get("type")}] uuid:[{new_dso.get("uuid")}] '
+                    'created successfully!')
+            else:
+                _logger.error(f'create returned 201 without a JSON object body ({url})')
         else:
             _logger.error(f'create operation failed: {r.status_code}: {r.text} ({url})')
         return r
@@ -1006,7 +1038,7 @@ class DSpaceClient:
                                   timeout=timeout if timeout is not None else self.timeout)
         self.update_token(r)
         if not retry and r.status_code in (401, 403):
-            if _response_message_contains(r, 'CSRF token'):
+            if _is_csrf_failure(r):
                 _logger.debug("Retrying request with updated CSRF token")
             else:
                 self.authenticate()
@@ -1130,7 +1162,7 @@ class DSpaceClient:
             url = f'{url}/{uuid}'
             request_params = None
 
-        if community is not None:
+        if community is not None and uuid is None:
             if 'collections' in community.links and 'href' in community.links['collections']:
                 # Update URL
                 url = community.links['collections']['href']
