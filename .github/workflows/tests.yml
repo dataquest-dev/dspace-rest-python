@@ -70,32 +70,35 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pre-commit
+        run: pip install pre-commit==4.2.0
+
+      # hook environments (ruff, pylint, mypy + requests/pysolr) are rebuilt
+      # from scratch without this; the key changes whenever a hook rev does
+      - name: Cache pre-commit hook environments
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
       - name: Ruff
-        run: uvx ruff@0.12.7 check dspace_rest_client tests
+        run: pre-commit run ruff --all-files
 
       - name: Pylint
-        run: >-
-          uvx --with requests --with pysolr pylint@3.3.7
-          --rcfile=pyproject.toml dspace_rest_client
+        run: pre-commit run pylint --all-files
 
-  typecheck:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
-
+      # Non-blocking: strict typing is being introduced incrementally, so a
+      # mypy finding is reported in the log but does not fail the job. The
+      # version is pinned by the mirrors-mypy rev in .pre-commit-config.yaml.
       - name: Mypy
-        # Non-blocking: strict typing is being introduced incrementally, so a
-        # mypy failure is reported but does not fail the (green) job.
         continue-on-error: true
-        run: uvx --with requests --with pysolr mypy@1.18.2 dspace_rest_client
+        run: pre-commit run mypy --all-files
